@@ -19,6 +19,67 @@ API_TOKEN = os.environ.get("ONE1_API_TOKEN", "6315cd3e0be65d5093b01b8a4f1f482e12
 BASE = os.environ.get("ONE1_BASE_URL", "https://api.one1store.com").strip().rstrip("/")
 HEAD = {"api-token": API_TOKEN, "Accept": "application/json"}
 
+# قاموس ترجمة المصطلحات الشائعة إلى العربية
+TRANSLATIONS = {
+    "PUBG MOBILE": "ببجي موبايل",
+    "PUBG": "ببجي",
+    "CODE": "كود",
+    "UC": "شدات",
+    "STEAM": "ستيم",
+    "TURKEY": "تركيا",
+    "PLAYSTATION": "بلايستيشن",
+    "MINECRAFT": "ماين كرافت",
+    "ARENA BREAKOUT": "أرينا بريك أوت",
+    "REVENGE OF SULTANS": "انتقام السلاطين",
+    "AMAZON": "أمازون",
+    "SHAHID": "شاهد",
+    "VIP": "في آي بي",
+    "MONTH": "شهر",
+    "YEAR": "سنة",
+    "FULL GUARANTEED": "ضمان كامل",
+    "BOOSTER": "مسرّع",
+    "COINS": "عملات",
+    "GOLD": "ذهب",
+}
+
+STATUS_AR = {
+    "wait": "قيد الانتظار",
+    "pending": "قيد المعالجة",
+    "processing": "قيد التنفيذ",
+    "accept": "مقبول ومنفّذ",
+    "completed": "مكتمل",
+    "reject": "مرفوض",
+    "rejected": "مرفوض",
+    "error": "خطأ",
+    "failed": "فاشل",
+}
+
+
+def translate_ar(text: str) -> str:
+    if not text:
+        return ""
+    result = str(text)
+    # ترتيب الكلمات من الأطول للأقصر لتجنب الاستبدال الجزئي غير الدقيق
+    for eng in sorted(TRANSLATIONS.keys(), key=len, reverse=True):
+        ar = TRANSLATIONS[eng]
+        result = result.replace(eng, f"{ar} ({eng})")
+    return result
+
+
+def format_price(price) -> str:
+    if price is None or price == "":
+        return "غير محدد"
+    try:
+        return f"${float(price):.2f}"
+    except (ValueError, TypeError):
+        return f"${price}"
+
+
+def translate_status(status: str) -> str:
+    if not status:
+        return "غير معروف"
+    return STATUS_AR.get(str(status).lower(), str(status))
+
 
 def api_get(path: str, **params):
     r = requests.get(f"{BASE}{path}", headers=HEAD, params=params, timeout=20)
@@ -41,7 +102,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         raw = await asyncio.to_thread(api_get, "/client/api/products")
         products = extract_products_list(raw)
     except Exception as e:
-        await update.message.reply_text(f"❌ تعذر جلب المنتجات: {e}")
+        await update.message.reply_text(f"❌ تعذر جلب المنتجات من المتجر: {e}")
         return
 
     available = {}
@@ -54,16 +115,21 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("⚠️ لا توجد منتجات متاحة حالياً.")
         return
 
-    kb = [
-        [
-            InlineKeyboardButton(
-                f'{p.get("name", "منتج")} - {p.get("category_name", "")} (${p.get("price", "")})',
-                callback_data=f"p:{pid}",
-            )
-        ]
-        for pid, p in list(available.items())[:30]
-    ]
-    await update.message.reply_text("اختار المنتج:", reply_markup=InlineKeyboardMarkup(kb))
+    kb = []
+    for pid, p in list(available.items())[:30]:
+        name_ar = translate_ar(p.get("name", "منتج"))
+        cat_ar = translate_ar(p.get("category_name", ""))
+        price_fmt = format_price(p.get("price"))
+        label = f"{name_ar}"
+        if cat_ar:
+            label += f" | {cat_ar}"
+        label += f" ({price_fmt})"
+        kb.append([InlineKeyboardButton(label, callback_data=f"p:{pid}")])
+
+    await update.message.reply_text(
+        "🛒 اختر المنتج المطلوب من القائمة:",
+        reply_markup=InlineKeyboardMarkup(kb),
+    )
 
 
 async def pick(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -81,10 +147,10 @@ async def pick(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if qv is None:
         ctx.user_data["qty"] = 1
         ctx.user_data["step"] = "player"
-        await q.edit_message_text("ابعت ID اللاعب:")
+        await q.edit_message_text("🆔 أرسل ID اللاعب أو الحساب المطلوب الشحن له:")
     else:
         ctx.user_data["step"] = "qty"
-        await q.edit_message_text(f"ابعت الكمية المطلوبة (المسموح: {qv}):")
+        await q.edit_message_text(f"🔢 أرسل الكمية المطلوبة (القيم المسموحة: {qv}):")
 
 
 def valid_qty(qv, n: int) -> bool:
@@ -108,10 +174,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data.clear()
             return await update.message.reply_text("⚠️ أرسل /start لبدء طلب جديد.")
         if not msg.isdigit() or not valid_qty(p.get("qty_values"), int(msg)):
-            return await update.message.reply_text("كمية غير صالحة، جرب مرة تانية.")
+            return await update.message.reply_text("⚠️ الكمية غير صالحة، أرسل رقماً صحيحاً ضمن المسموح.")
         ctx.user_data["qty"] = int(msg)
         ctx.user_data["step"] = "player"
-        await update.message.reply_text("ابعت ID اللاعب:")
+        await update.message.reply_text("🆔 أرسل ID اللاعب أو الحساب المطلوب الشحن له:")
 
     elif step == "player":
         pid = ctx.user_data.get("pid")
@@ -125,15 +191,30 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 playerId=msg,
                 order_uuid=order_uuid,
             )
-        except Exception:
+        except requests.HTTPError as e:
             ctx.user_data.clear()
-            return await update.message.reply_text("❌ فشل إرسال الطلب.")
+            err_body = e.response.text[:300] if e.response is not None else str(e)
+            return await update.message.reply_text(f"❌ فشل إرسال الطلب (خطأ اتصال HTTP): {err_body}")
+        except Exception as e:
+            ctx.user_data.clear()
+            return await update.message.reply_text(f"❌ فشل إرسال الطلب: {e}")
 
-        data = res.get("data", {}) if isinstance(res, dict) else {}
-        oid = data.get("order_id")
-        status = data.get("status", "غير معروف")
-        await update.message.reply_text(f"✅ تم الطلب. الحالة: {status}")
-        if oid and status == "wait":
+        if not isinstance(res, dict):
+            ctx.user_data.clear()
+            return await update.message.reply_text(f"❌ رد غير متوقع من الموقع: {res}")
+
+        data = res.get("data", {}) if isinstance(res.get("data"), dict) else {}
+        oid = data.get("order_id") or res.get("order_id")
+        raw_status = data.get("status") or res.get("status") or "unknown"
+        status_label = translate_status(raw_status)
+
+        if res.get("success") is False or str(raw_status).lower() in ("error", "failed", "reject", "rejected"):
+            msg_err = res.get("message") or data.get("message") or str(res)[:300]
+            ctx.user_data.clear()
+            return await update.message.reply_text(f"❌ تعذر تنفيذ الطلب: {msg_err}")
+
+        await update.message.reply_text(f"✅ تم إرسال الطلب بنجاح.\n📌 الحالة الحالية: {status_label}")
+        if oid and str(raw_status).lower() in ("wait", "pending", "processing"):
             asyncio.create_task(track(ctx.bot, update.effective_chat.id, oid))
         ctx.user_data.clear()
 
@@ -143,13 +224,13 @@ async def track(bot, chat_id: int, order_id):
         await asyncio.sleep(30)
         try:
             res = await asyncio.to_thread(api_get, "/client/api/check", orders=f"[{order_id}]")
-            status = res["data"][0]["status"]
+            status = str(res["data"][0]["status"]).lower()
         except Exception:
             continue
-        if status == "accept":
-            return await bot.send_message(chat_id, "✅ تم تنفيذ طلبك.")
-        if status == "reject":
-            return await bot.send_message(chat_id, "❌ تم رفض الطلب.")
+        if status in ("accept", "completed"):
+            return await bot.send_message(chat_id, f"✅ تم تنفيذ طلبك رقم ({order_id}) بنجاح.")
+        if status in ("reject", "rejected", "failed"):
+            return await bot.send_message(chat_id, f"❌ تم رفض طلبك رقم ({order_id}).")
 
 
 async def balance(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -158,7 +239,7 @@ async def balance(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         p = await asyncio.to_thread(api_get, "/client/api/profile")
         bal = p.get("balance", p.get("data", {}).get("balance", "غير متوفر"))
-        await update.message.reply_text(f"رصيد الموقع: {bal}")
+        await update.message.reply_text(f"💰 رصيد حسابك في الموقع: {bal}")
     except Exception as e:
         await update.message.reply_text(f"❌ تعذر جلب الرصيد: {e}")
 
