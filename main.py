@@ -12,13 +12,14 @@ from telegram.ext import (
     filters,
 )
 
-BOT_TOKEN = os.environ["BOT_TOKEN"]
-API_TOKEN = os.environ["ONE1_API_TOKEN"]
+# التوكن المضاف في الفراغ المخصص
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "9083627537:AAFEspoW4b54f4fx0SIs8zaIx1n3zbmtCvg")
+API_TOKEN = os.environ.get("ONE1_API_TOKEN", "5cd3e0be65d5093b018b4f1f482e1266fae0b92f954f")
 BASE = os.environ.get("ONE1_BASE_URL", "https://api.one1store.com").rstrip("/")
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "https://texas4win-1.onrender.com").rstrip("/")
 PORT = int(os.environ.get("PORT", "10000"))
 HEAD = {"api-token": API_TOKEN, "Accept": "application/json"}
-ADMIN_ID = int(os.environ.get("ADMIN_ID", "0"))
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "7383417915"))
 
 
 def api_get(path: str, **params):
