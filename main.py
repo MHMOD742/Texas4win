@@ -12,15 +12,11 @@ from telegram.ext import (
     filters,
 )
 
-# توكن بوت تيليجرام ومعرف الأدمن
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9139323450:AAG5P7mtfQ8SZZd4ZrclYaltJxD3D0cM5bg")
-ADMIN_ID = int(os.environ.get("ADMIN_ID", "7383417915"))
-
-# بيانات One Store API وإعدادات Render
-API_TOKEN = os.environ.get("ONE1_API_TOKEN", "6315cd3e0be65d5093b01b8a4f1f482e1266fae0b92f954f")
-BASE = os.environ.get("ONE1_BASE_URL", "https://api.one1store.com").rstrip("/")
-WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "https://texas4win-1.onrender.com").rstrip("/")
-PORT = int(os.environ.get("PORT", "10000"))
+# بيانات البوت والأدمن و One Store API
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "9139323450:AAG5P7mtfQ8SZZd4ZrclYaltJxD3D0cM5bg").strip()
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "7383417915").strip())
+API_TOKEN = os.environ.get("ONE1_API_TOKEN", "6315cd3e0be65d5093b01b8a4f1f482e1266fae0b92f954f").strip()
+BASE = os.environ.get("ONE1_BASE_URL", "https://api.one1store.com").strip().rstrip("/")
 HEAD = {"api-token": API_TOKEN, "Accept": "application/json"}
 
 
@@ -173,16 +169,7 @@ def main():
     app.add_handler(CommandHandler("balance", balance))
     app.add_handler(CallbackQueryHandler(pick, pattern=r"^p:\d+$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
-
-    url_path = BOT_TOKEN
-    full_webhook_url = f"{WEBHOOK_URL}/{url_path}"
-
-    app.run_webhook(
-        listen="0.0.0.0",
-        port=PORT,
-        url_path=url_path,
-        webhook_url=full_webhook_url,
-    )
+    app.run_polling(drop_pending_updates=True)
 
 
 if __name__ == "__main__":
